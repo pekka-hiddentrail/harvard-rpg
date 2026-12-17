@@ -1,6 +1,7 @@
 # Expos 20 — Fall 2026. The universal skeleton here (TR meetings, ~14 weeks, three units
 # each following response paper -> draft -> workshop -> conference -> revision, grading
-# weighted roughly 25/30/35 across the three essays plus ~10% engagement) is real,
+# weighted roughly 25/30/35 across the three essays plus 10% engagement, all four modeled
+# below so the weights sum to 1.0) is real,
 # published Harvard Writing Program policy, not invented. Expos 20 explicitly has no
 # fixed syllabus or topic list across sections — each section picks its own theme and
 # texts — so the specific theme/instructor below (Dr. Marlow, she/her, the professor of
@@ -74,7 +75,12 @@ assignments:
   # Each unit modeled as one `essay` assignment: `weight` is the graded revision, and
   # `stages` carries the response paper / draft / workshop checkpoints along the way
   # (kind `essay` rolls 4 letters per stage per GAME_DESIGN §4.4). The ~10% engagement
-  # component isn't modeled here -- there's no discrete assignment for class participation.
+  # component IS modeled, as the `engagement` aggregate at the bottom: it used to be left
+  # out as "not a discrete assignment", which left the three essays summing to 0.90 and a
+  # whitelist entry in `packages/content/test/content.test.ts` excusing it. But a course's
+  # weights *are* its grade (§4.1), so an unmodeled 10% is not a documentation gap -- it is a
+  # 10% ceiling on a student who does everything right. Same fix, same shape, as CS 20's
+  # `reading_quizzes` and APPHY 50b's `collaboration`.
   # `assigned`/`due`/stage `due` are `{ week, session }` -- the Nth of the course's own TTh
   # meetings that term week (see `CourseWeek`, packages/engine/src/schema.ts), except each
   # essay's final revision, which lands past the regular TTh pattern into a reading-period
@@ -134,6 +140,10 @@ assignments:
       # closure -- moved to week 14 session 1 ("Peer workshop"), the next real class meeting.
       - { id: workshop, due: { week: 14, session: 1 } }
       - { id: revision, due: { week: 15, day: "Wed" } }
+  # The last 10%, real published Writing Program policy: a 14-person seminar grades you on
+  # showing up having read and having something to say. Aggregated into one deadline at the
+  # final class meeting because that is when it stops accruing, not because it is due then.
+  - { id: engagement, title: "Seminar Engagement", kind: pset, due: { week: 14, session: 2 }, estHours: 3, weight: 0.10, notes: ["Aggregates participation across all 26 seminar meetings -- attendance is already mandatory, so this is the reading-and-talking behind it."] }
 # Every real section of Expos 20 shares the skeleton above (units, weights, meeting
 # pattern/range) but picks its own theme and instructor. The real, concrete pool of
 # actual sections -- each with its own real time slot, capacity and instructor -- lives

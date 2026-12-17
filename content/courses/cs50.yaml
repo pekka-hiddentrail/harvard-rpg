@@ -12,7 +12,7 @@
 # ChatGPT, GitHub Copilot, or any other outside AI code-completion tool.
 id: "350"
 courseCode: "cs50"
-title: "CS50: Introduction to Computer Science"
+title: "CS 50: Introduction to Computer Science"
 demand: 7
 workloadHint: "~12h/week"
 demands:

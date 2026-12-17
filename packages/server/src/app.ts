@@ -403,9 +403,17 @@ export function buildApp({ content, dbFile }: ServerOptions): {
    */
   const shoppingTerm = content.terms[0]
 
-  /** Slots are the concrete, capacity-tracked instances a player actually files into. */
+  /**
+   * Slots are the concrete, capacity-tracked instances a player actually files into — so a
+   * `type: lecture` slot is not one of them. CS 50's lecture is a single fixed MW block
+   * everybody in the course attends, published in `sections.yaml` for its capacity, and it was
+   * being offered in the same picker as the six real discussion sections: choosing "001 Mon/Wed"
+   * filed you into a lecture and left you with no section at all. Same exclusion, same reason,
+   * as `representativeSectionHours` — lecture is the shared component every section gets on top
+   * of, not the registration-time choice.
+   */
   const sectionsOf = (courseCode: string) =>
-    content.slots.filter((s) => s.courseCode === courseCode)
+    content.slots.filter((s) => s.courseCode === courseCode && s.type !== 'lecture')
 
   const courseByCode = new Map(content.courses.map((c) => [c.courseCode, c]))
 

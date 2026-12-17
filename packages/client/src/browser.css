@@ -1039,6 +1039,53 @@ h1 {
   margin-top: 0;
 }
 
+/* The go/no-go gate, put directly under the collision list because that is what it reads.
+   `.continue-button` is written for a grid parent (`grid-column: 1 / -1`), so this is one. */
+.calendar-gate {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e4e8e2;
+}
+
+.calendar-gate .kicker {
+  margin: 0;
+  color: #8c1d31;
+}
+
+/* Scoped past `.calendar-notes p`, which is more specific than a bare class and would
+   otherwise win the font-size. */
+.calendar-gate .gate-clear {
+  color: #2f6d3f;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.calendar-gate .gate-blocked {
+  padding: 8px 10px;
+  color: #8c1d31;
+  font-size: 13px;
+  line-height: 1.45;
+  background: #f6e7ea;
+  border-left: 3px solid #8c1d31;
+}
+
+.calendar-gate .gate-note {
+  color: #59635c;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.45;
+}
+
+.calendar-gate .continue-button:disabled {
+  color: #7c867e;
+  background: #e4e8e2;
+  border-color: #a7b0a5;
+  cursor: not-allowed;
+}
+
 .timeline-shell {
   min-height: 100vh;
   padding: 24px;
@@ -1303,12 +1350,75 @@ h1 {
   margin-top: 28px;
 }
 
+/* The search and the count sit outside the scroll box on purpose: they are how you tell how
+   much of the catalogue you are looking at, so they must not scroll away with it. `align-self:
+   start` stops the pane being stretched to the height of the detail panel, which is what makes
+   the box's own `max-height` mean anything. */
+.course-list-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: start;
+  position: sticky;
+  top: 24px;
+}
+
+.course-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.course-search-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #465048;
+}
+
+.course-search input {
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #a7b0a5;
+  font: inherit;
+  font-size: 14px;
+}
+
+.course-search input:focus-visible {
+  border-color: #8c1d31;
+  outline: none;
+  box-shadow: 3px 3px 0 #8c1d31;
+}
+
+.course-count {
+  margin: 0;
+  font-size: 12px;
+  color: #7c867e;
+}
+
+.course-list-empty {
+  margin: 0;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #a7b0a5;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #465048;
+}
+
+/* Past 160 syllabi an unbounded column runs metres past the detail panel and buries the cart,
+   so the list is a box you scroll rather than a page you scroll. Same treatment as
+   `.course-sessions`, one screen over. */
 .course-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin: 0;
-  padding: 0;
+  padding: 8px;
+  max-height: min(70vh, 720px);
+  overflow-y: auto;
+  background: #eef1ec;
+  border: 1px solid #a7b0a5;
   list-style: none;
 }
 
@@ -1425,6 +1535,16 @@ h1 {
   padding-left: 14px;
   font-size: 12px;
   color: #465048;
+}
+
+/* The footer under the assignment list: a total, so the list is checkable at a glance. */
+.assignment-total {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #e4e8e2;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: #59635c;
 }
 
 .course-sessions {
@@ -2036,6 +2156,213 @@ h1 {
   font-size: 10px;
 }
 
+/* ── the term summary ─────────────────────────────────────────────────────────────────
+   The last screen of character creation, and the only one that is purely a reading screen:
+   nothing here is a control, so it is laid out as panels on a board rather than as a form.
+   Same paper, same crimson, same 'DM Mono' for anything that is a number. */
+
+.summary-shell {
+  min-height: 100vh;
+  padding: 24px;
+  background: #d9e0d6;
+}
+
+.summary-page {
+  width: min(100%, 1180px);
+  min-height: calc(100vh - 48px);
+  margin: 0 auto;
+  padding: clamp(28px, 5vw, 56px);
+  background: #f8f8f3;
+  border: 1px solid #a7b0a5;
+  box-shadow: 12px 12px 0 #8c1d31;
+}
+
+.summary-heading {
+  max-width: 640px;
+  margin-top: 40px;
+}
+
+.summary-heading h1 {
+  margin: 8px 0 16px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 650;
+}
+
+.summary-heading p {
+  margin: 0;
+  color: #465048;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.summary-stale {
+  margin: 20px 0 0;
+  padding: 10px 14px;
+  color: #7a5b00;
+  font-size: 13px;
+  line-height: 1.5;
+  background: #fdf3d8;
+  border: 1px solid #e0c674;
+}
+
+/* Auto-fit rather than a fixed count: the card panel is the wide one and the other four are
+   all short, so letting them flow beats hand-placing five boxes at every width. */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  margin-top: 32px;
+}
+
+.summary-panel {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #a7b0a5;
+}
+
+.summary-panel.wide {
+  grid-column: 1 / -1;
+}
+
+.summary-panel h2 {
+  margin: 0 0 12px;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.summary-panel h3 {
+  margin: 20px 0 10px;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: #465048;
+}
+
+.summary-none {
+  margin: 0;
+  color: #59635c;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.summary-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.summary-facts dt {
+  color: #59635c;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.summary-facts dd {
+  margin: 0;
+}
+
+.summary-body-line {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  color: #465048;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  border-top: 1px solid #e4e8e2;
+}
+
+.summary-traits {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.summary-card-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-card-rows > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e4e8e2;
+}
+
+.summary-course {
+  font-weight: 600;
+}
+
+.summary-price {
+  color: #59635c;
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  text-align: right;
+}
+
+.summary-total {
+  margin: 14px 0 0;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.summary-total.over {
+  color: #8c1d31;
+}
+
+.summary-warning {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  color: #8c1d31;
+  font-size: 12px;
+  line-height: 1.45;
+  background: #f6e7ea;
+  border-left: 3px solid #8c1d31;
+}
+
+.summary-plan-lines {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.summary-actions .view-plan-button {
+  margin-top: 0;
+}
+
+.summary-terminus {
+  flex: 1 1 320px;
+  margin: 0;
+  color: #59635c;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.5;
+}
+
 @media (max-width: 720px) {
   .welcome-shell {
     padding: 12px;
@@ -2249,6 +2576,38 @@ h1 {
   }
 
   .course-registration-page .character-header .brand-name {
+    display: none;
+  }
+
+  /* One column, so the list must not be sticky (there is nothing beside it to stay level
+     with) and the box can be shorter — the whole screen is the scroll now. */
+  .course-catalogue {
+    grid-template-columns: 1fr;
+  }
+
+  .course-list-pane {
+    position: static;
+  }
+
+  .course-list {
+    max-height: 50vh;
+  }
+
+  .summary-shell {
+    padding: 12px;
+  }
+
+  .summary-page {
+    min-height: calc(100vh - 24px);
+    padding: 24px;
+    box-shadow: 6px 6px 0 #8c1d31;
+  }
+
+  .summary-page .character-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .summary-page .character-header .brand-name {
     display: none;
   }
 }

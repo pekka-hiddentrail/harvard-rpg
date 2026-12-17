@@ -6,10 +6,27 @@ import { CalendarScreen } from './CalendarScreen.tsx'
 import { CharacterGenerationScreen, type CharacterIdentity } from './CharacterGenerationScreen.tsx'
 import { CourseRegistrationScreen } from './CourseRegistrationScreen.tsx'
 import { PlannerScreen } from './PlannerScreen.tsx'
+import { TermSummaryScreen } from './TermSummaryScreen.tsx'
 import { TraitSelectionScreen } from './TraitSelectionScreen.tsx'
 import { WelcomeScreen } from './WelcomeScreen.tsx'
 
-type View = 'welcome' | 'character' | 'traits' | 'calendar' | 'planner' | 'timeline' | 'courseRegistration'
+/** Every screen, once. `View` is derived from it rather than declared alongside it, because the
+ * `?screen=` validator below used to be a second hand-written copy of the same list — and a new
+ * screen you can route to but not deep-link to is exactly the kind of drift nobody notices. */
+const VIEWS = [
+  'welcome',
+  'character',
+  'traits',
+  'calendar',
+  'planner',
+  'timeline',
+  'courseRegistration',
+  'summary',
+] as const
+
+type View = (typeof VIEWS)[number]
+
+const isView = (s: string | null): s is View => VIEWS.some((v) => v === s)
 
 const DEFAULT_IDENTITY: CharacterIdentity = {
   name: 'Pekka',
@@ -23,20 +40,12 @@ const DEFAULT_IDENTITY: CharacterIdentity = {
   seed: 'harvard-dev-seed',
 }
 
-/** Dev scaffolding: `?screen=character`, `?screen=traits`, `?screen=calendar`,
- *  `?screen=planner`, `?screen=timeline` or `?screen=courseRegistration` opens a screen
- *  directly with default data, so a screen under work doesn't require clicking through the
- *  ones before it. */
+/** Dev scaffolding: `?screen=` plus any name in `VIEWS` — `traits`, `calendar`, `planner`,
+ *  `courseRegistration`, `summary` — opens that screen directly with default data, so a screen
+ *  under work doesn't require clicking through the ones before it. */
 const requestedView = (): View => {
   const screen = new URLSearchParams(window.location.search).get('screen')
-  return screen === 'character' ||
-    screen === 'traits' ||
-    screen === 'calendar' ||
-    screen === 'planner' ||
-    screen === 'timeline' ||
-    screen === 'courseRegistration'
-    ? screen
-    : 'welcome'
+  return isView(screen) ? screen : 'welcome'
 }
 
 const BASE = (import.meta.env.VITE_HARVARD_SERVER as string | undefined) ?? 'http://127.0.0.1:4711'
@@ -108,6 +117,20 @@ function BrowserApp() {
       <CalendarScreen
         onBack={() => setView(gameId === null ? 'timeline' : 'courseRegistration')}
         gameId={gameId}
+        onContinue={() => setView('summary')}
+      />
+    )
+  }
+
+  if (view === 'summary') {
+    // Back is the calendar rather than shopping week: the gate that got you here is on the
+    // calendar, so that is where checking again means anything. Revising goes one further.
+    return (
+      <TermSummaryScreen
+        identity={identity}
+        gameId={gameId}
+        onBack={() => setView('calendar')}
+        onRevise={() => setView('courseRegistration')}
       />
     )
   }

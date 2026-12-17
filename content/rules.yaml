@@ -18,9 +18,12 @@ creation:
 # whose job is to be *falsified* by the balance bot (`npm run balance`), not settled truths.
 # Every one of them is a difficulty lever and every one is meant to move.
 day:
-  # Tier 1 plays one authored day. Move-in is Thu 26 Aug 2027 (§9.5), so this is the
-  # Monday after it. Tier 2's calendar deletes this field.
-  firstDay: "2027-08-30"
+  # Tier 1 plays one authored day: the Monday of the term's week 1, one day before classes
+  # start. GAME_DESIGN §9.5 recommended a fall-2027 basing and this was authored against it,
+  # but the shipped term calendar is `content/calendar/fall2026.yaml` (classes 1 Sep - 4 Dec
+  # 2026) and the game is set in 2026. A day zero outside the drawn term is a day the calendar
+  # cannot show, so this tracks the calendar and not the design doc. Tier 2 deletes this field.
+  firstDay: "2026-08-31"
 
   startEnergy: 8
   startStress: 30

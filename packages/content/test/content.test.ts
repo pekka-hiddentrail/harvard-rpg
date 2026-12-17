@@ -142,26 +142,51 @@ describe('the content loads', () => {
     }
   })
 
-  it('sums assignment weights to 1.0, or documents why it falls short', () => {
-    // A gap that isn't explained in an assignment `notes` line is an authoring slip, not a
-    // real ungraded component — see GAME_DESIGN §4.1. Expos 20's ~10% shortfall is the
-    // documented case (the engagement grade has no discrete assignment); anything else
-    // must sum to 1 within floating-point tolerance.
-    const documentedShortfall = new Set(['expos20'])
+  it('lands every resolved date inside the term, or inside its reading/exam tail', () => {
+    // `doesNotThrow` above is not enough on its own, and that gap hid a real bug. A `{ week, day }`
+    // anchor is resolved by plain weekday arithmetic with no bounds check at all — it is *meant* to
+    // reach past the last day of classes, because that is how a reading-period deadline or a finals
+    // date is authored (see `resolveCourseWeek`). But it will just as happily resolve `week: 60`,
+    // and nothing would have said so. Expos 20's third revision (week 15) and three finals
+    // (week 16) are the legitimate cases, so the bound is the tail, not `lastDay`.
+    const TAIL_DAYS = 21 // reading period plus the exam period after the last day of classes
+    const iso = (d: Date) => d.toISOString().slice(0, 10)
+    for (const term of content.terms) {
+      const latest = iso(new Date(Date.parse(`${term.lastDay}T00:00:00Z`) + TAIL_DAYS * 86400000))
+      for (const course of content.courses) {
+        const dates = resolveAssignmentDates(course, term).flatMap((a) => [
+          a.assigned,
+          a.due,
+          a.date,
+          ...a.stages.map((s) => s.due),
+        ])
+        for (const d of dates.filter((x): x is string => x !== undefined)) {
+          assert.ok(
+            d >= term.firstDay && d <= latest,
+            `${course.courseCode} in ${term.id}: ${d} is outside ${term.firstDay}..${latest} (classes end ${term.lastDay})`,
+          )
+        }
+      }
+    }
+  })
+
+  it('sums every course’s assignment weights to 1.0, with no exceptions', () => {
+    // A course's weights *are* its grade (GAME_DESIGN §4.1), so a shortfall is a ceiling on a
+    // player who does everything right — never merely a documentation gap. This test used to
+    // whitelist Expos 20, whose ~10% engagement component was described in prose and left
+    // unmodeled, capping the course at 90%; it is now an `engagement` aggregate like CS 20's
+    // `reading_quizzes`, and the whitelist is gone. If a real ungraded component turns up
+    // again, model it as an aggregate assignment — do not re-add an exception here.
     for (const course of content.courses) {
       // No assignments at all means the syllabus hasn't been transcribed yet, not that the
       // course is ungraded (see `Syllabus.assignments`). A *partial* set still has to sum,
       // which is what keeps this test useful on the stubs as they get filled in.
       if (course.assignments.length === 0) continue
       const total = course.assignments.reduce((sum, a) => sum + a.weight, 0)
-      if (documentedShortfall.has(course.courseCode)) {
-        assert.ok(total < 1, `${course.courseCode} was expected to fall short of 1.0, got ${total}`)
-      } else {
-        assert.ok(
-          Math.abs(total - 1) < 0.001,
-          `${course.courseCode} assignment weights sum to ${total}, not 1.0`,
-        )
-      }
+      assert.ok(
+        Math.abs(total - 1) < 0.001,
+        `${course.courseCode} assignment weights sum to ${total}, not 1.0`,
+      )
     }
   })
 })

@@ -356,7 +356,15 @@ export function termPlan(
   }
 
   const monday1 = week1Monday(term)
-  const lastWeek = termWeekOf(term.lastDay, term)
+  // Through the last week that has *either* a class day or a deadline — not just `term.lastDay`.
+  // `lastDay` is the last day of *classes*; reading period and finals follow it, and courses
+  // legitimately author into them via the `{ week, day }` escape hatch that `resolveCourseWeek`
+  // exists to provide (Expos 20's third revision at week 15, three finals at week 16). Stopping
+  // at week 14 computed those four deadlines and then drew no week to put them in, so they were
+  // silently invisible. The assignments themselves declare where the term effectively ends, which
+  // is why this needs no second content field to keep in sync with them.
+  const lastClassWeek = termWeekOf(term.lastDay, term)
+  const lastWeek = Math.max(lastClassWeek, ...byWeek.keys())
   const freeByDate = new Map(days.map((d) => [d.date, d.freeBands]))
 
   const weeks: WeekLoad[] = []

@@ -4,7 +4,7 @@
 # and workshop/review meetings are authored adaptations for this game's term calendar.
 id: "081"
 courseCode: "cs50ai"
-title: "CS50 AI: Introduction to Artificial Intelligence with Python"
+title: "CS 50 AI: Introduction to Artificial Intelligence with Python"
 demand: 8
 workloadHint: "~10-12h/week"
 demands:

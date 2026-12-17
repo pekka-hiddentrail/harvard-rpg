@@ -324,16 +324,19 @@ describe('POST /api/game/:id/day/resolve', () => {
     const body = res.json()
     assert.equal(body.actionCount, 1)
     assert.equal(body.log.length, 1)
-    assert.match(body.log[0], /^Mon 30 Aug — /)
+    // Day zero is `rules.yaml`'s `firstDay`, the Monday of the term's week 1 — 2026, matching
+    // `content/calendar/fall2026.yaml`. It read `Mon 30 Aug` while that scalar was still authored
+    // against GAME_DESIGN §9.5's fall-2027 basing, which nothing else in the shipped content used.
+    assert.match(body.log[0], /^Mon 31 Aug — /)
     assert.ok(body.hoursBySubject.math > 0)
     assert.equal(body.next.day, 2)
-    assert.equal(body.next.date, '2027-08-31')
+    assert.equal(body.next.date, '2026-09-01')
 
     // The save is the log (§3): the sheet holds no day state, it replays the action.
     const sheet = (await app.inject({ method: 'GET', url: `/api/game/${id}` })).json()
     assert.equal(sheet.actionCount, 1)
     assert.equal(sheet.state.day, 2)
-    assert.equal(sheet.state.date, '2027-08-31')
+    assert.equal(sheet.state.date, '2026-09-01')
     assert.deepEqual(sheet.state.log, body.log)
     assert.equal(sheet.state.hoursBySubject.math, body.hoursBySubject.math)
   })
@@ -712,6 +715,31 @@ describe('POST /api/game/:id/shopping/enrol and /drop', () => {
     const res = await enrol(await newGame(), { courseCode: 'expos20', section: '999' })
     assert.equal(res.statusCode, 422)
     assert.match(res.json().error, /no section 999/)
+  })
+
+  it('never offers a lecture as a section, because filing into one leaves you in no section', async () => {
+    // CS 50's lecture is a single fixed MW block everyone in the course attends, and it lives in
+    // `sections.yaml` for its 850-seat capacity — the only `type: lecture` row there. It was being
+    // listed alongside the six real discussion sections, so the picker offered "001 Mon/Wed" and
+    // choosing it filed you into a lecture and left you with no section at all.
+    // It was also the *first* slot in the list, and the client defaults to `sections[0]` — so the
+    // pre-selected choice was the lecture. `/api/courses` still ships it inside `slots`, which is
+    // right: that is a catalogue of every slot and its capacity, not the registration picker.
+    const lecture = content.slots.find((s) => s.courseCode === 'cs50' && s.type === 'lecture')
+    assert.ok(lecture, 'the fixture this is about is gone; check sections.yaml')
+
+    const offered = (await app.inject({ method: 'GET', url: `/api/game/${await newGame()}/shopping` }))
+      .json()
+      .courses.find((c: { courseCode: string }) => c.courseCode === 'cs50')
+    assert.ok(offered.sections.length > 0, 'cs50 still has real sections to choose from')
+    assert.ok(
+      offered.sections.every((s: { type: string }) => s.type !== 'lecture'),
+      `a lecture is on the picker: ${JSON.stringify(offered.sections.map((s: { section: string; type: string }) => s))}`,
+    )
+    // And the same rule holds at the boundary, not only in the list the client draws.
+    const res = await enrol(await newGame(), { courseCode: 'cs50', section: lecture.section })
+    assert.equal(res.statusCode, 422)
+    assert.match(res.json().error, new RegExp(`no section ${lecture.section}`))
   })
 
   it('refuses to drop a course that was never filed', async () => {

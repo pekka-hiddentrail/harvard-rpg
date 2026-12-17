@@ -211,6 +211,8 @@ function mockFetch(
     holdCourses?: boolean
     /** A card that already has something on it before the screen mounts. */
     enrolled?: { term: string; courseCode: string }[]
+    /** Replaces the whole `/api/courses` payload, for tests about one course's own shape. */
+    catalogue?: object
   } = {},
 ) {
   const commits: { action: string; body: unknown }[] = []
@@ -222,7 +224,7 @@ function mockFetch(
   })
   const fn = vi.fn((url: string, init?: RequestInit) => {
     if (url.endsWith('/api/courses')) {
-      const body = () => new Response(JSON.stringify(COURSES))
+      const body = () => new Response(JSON.stringify(opts.catalogue ?? COURSES))
       return opts.holdCourses ? coursesGate.then(body) : Promise.resolve(body())
     }
     if (url.endsWith('/plan')) {
@@ -574,5 +576,157 @@ describe('what a course counts toward', () => {
 
     await user.click(await screen.findByRole('button', { name: /Where this leads/ }))
     expect(onViewPlan).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * The catalogue is past 160 syllabi, which makes "find the course" a real problem and not a
+ * nicety. The fixture is three courses, so these tests are about *what* narrows the list rather
+ * than about scale: a code, a subject you are behind in, a concentration you are feeding.
+ */
+describe('searching the catalogue', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', mockFetch().fn)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const rows = () => within(screen.getByRole('list', { name: 'Course catalogue' })).getAllByRole('listitem')
+
+  const search = async () => {
+    render(<CourseRegistrationScreen identity={identity} gameId="save-1" onBack={() => {}} />)
+    await screen.findByRole('button', { name: /CS50/ })
+    return screen.getByLabelText('Search the catalogue')
+  }
+
+  it('says how much of the catalogue is on screen, before and after', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    expect(screen.getByRole('status')).toHaveTextContent('3 courses')
+    await user.type(box, 'writing')
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 3 courses')
+  })
+
+  it('finds a course by its code, with or without the space people say it with', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    await user.type(box, 'cs 50')
+    expect(rows()).toHaveLength(1)
+    expect(within(rows()[0]!).getByText(/CS50/)).toBeVisible()
+
+    await user.clear(box)
+    await user.type(box, 'cs50')
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('finds a course by a subject it demands, which is how you shop when you are behind', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    await user.type(box, 'math')
+    // cs50 asks for math too, so this is two rows and not one — the filter is not pretending
+    // to rank, only to hide what cannot match.
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('finds a course by the concentration it counts toward', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    await user.type(box, 'mind brain')
+    expect(rows()).toHaveLength(1)
+    expect(within(rows()[0]!).getByText(/CS50/)).toBeVisible()
+  })
+
+  it('keeps the open course open when the search hides its row, and says so', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    // cs50 is selected on arrival; a search for Expos must not blank the detail panel.
+    await user.type(box, 'expository')
+    expect(rows()).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: /CS50/ })).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('open: cs50')
+  })
+
+  it('answers an empty result with the size of the thing it just searched', async () => {
+    const user = userEvent.setup()
+    const box = await search()
+
+    await user.type(box, 'sanskrit')
+    expect(screen.queryByRole('list', { name: 'Course catalogue' })).toBeNull()
+    expect(screen.getByText(/Nothing in 3 courses matches that/)).toBeVisible()
+  })
+})
+
+/**
+ * A course's weights *are* its grade (§4.1), so the syllabus panel is the one place a player can
+ * check that a course's grade is whole. It used to render each row as `Math.round(weight * 100)%`,
+ * which quietly broke that: twelve 3.33% problem sets each print as "3%" and add to 36, so 160 of
+ * 168 real courses displayed a grade that did not total 100% — Math 1b's 38 items came to 115%.
+ * The fixture below is that exact shape, and no content fix would have caught it, because the
+ * content was always right.
+ */
+describe('the weights a syllabus panel shows', () => {
+  /** Twelve psets at 1/30 plus a 0.6 final: sums to 1.0 exactly, rounds to 96% a row at a time. */
+  const ROUNDING = {
+    contentHash: 'test-hash',
+    slots: [],
+    courses: [
+      {
+        ...COURSES.courses[0],
+        assignments: [
+          ...Array.from({ length: 12 }, (_, i) => ({
+            id: `ps${i + 1}`,
+            title: `Problem Set ${i + 1}`,
+            kind: 'pset',
+            assigned: null,
+            due: '2026-09-09',
+            date: null,
+            time: null,
+            estHours: 6,
+            weight: 1 / 30,
+            dependsOnSessions: [],
+            coversSessions: [],
+            stages: [],
+          })),
+          {
+            id: 'final',
+            title: 'Final Exam',
+            kind: 'final',
+            assigned: null,
+            due: null,
+            date: '2026-12-09',
+            time: null,
+            estHours: null,
+            weight: 0.6,
+            dependsOnSessions: [],
+            coversSessions: [],
+            stages: [],
+          },
+        ],
+      },
+    ],
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps a decimal where a whole percent would lie, and totals the list', async () => {
+    vi.stubGlobal('fetch', mockFetch({ catalogue: ROUNDING }).fn)
+    render(<CourseRegistrationScreen identity={identity} gameId="save-1" onBack={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: /CS50/ }))
+
+    // 1/30 is 3.333…%. Rendering it as "3%" is what made twelve of them add up to 36.
+    expect(screen.getAllByText(/weight 3\.3%/)).toHaveLength(12)
+    // And a weight that is already whole does not grow a pointless ".0".
+    expect(screen.getByText(/weight 60%/)).toBeVisible()
+    // The footer: the answer to "do these add up?", so nobody has to add thirteen rows.
+    expect(screen.getByText('13 graded items · 100% of the grade')).toBeVisible()
   })
 })

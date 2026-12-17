@@ -179,6 +179,48 @@ const trackNames = (rows: CountsToward[]): string[] => [...new Set(rows.map((r) 
 
 const dueOf = (a: Assignment): string | null => a.date ?? a.due ?? null
 
+/**
+ * A weight as a percentage, carrying one decimal when it needs one. This used to be
+ * `Math.round(weight * 100)` per row, which was tidier and dishonest: twelve 3.33% problem sets
+ * each print as "3%" and add to 36, so most 14-item courses displayed a grade totalling 96%, and
+ * Math 1b's 38 items — each rounding up — displayed 115%. 160 of 168 courses showed a total that
+ * was not 100%. The data was never wrong; every course sums to 1.0 and a content test enforces it
+ * (`sums every course's assignment weights to 1.0`). Only the renderer was. Trailing `.0` is
+ * dropped so the common case stays "25%" rather than "25.0%".
+ */
+const percent = (weight: number): string => `${Number((weight * 100).toFixed(1))}%`
+
+/**
+ * Everything a course can be found by. The catalogue is past 160 syllabi and the list is one
+ * column, so the screen needs a way to be smaller — and the thing a player is holding when they
+ * come here is rarely a title. It is a code a friend mentioned, a subject they are behind in, or
+ * a concentration they are trying to feed, so all three are in here.
+ *
+ * This is a view over content the client already fetched, not a rule: no course is priced,
+ * ranked or excluded by it, which is why filtering can live on this side of §4 at all.
+ */
+const haystack = (c: Course): string =>
+  [
+    c.courseCode,
+    c.title,
+    c.workloadHint,
+    ...Object.keys(c.demands),
+    ...trackNames(c.countsToward),
+    ...c.countsToward.map((r) => r.groupLabel),
+  ]
+    .join(' ')
+    .toLowerCase()
+
+/**
+ * Every term has to appear somewhere in the haystack. Deliberately dumb, and dumb in a useful
+ * direction: splitting on whitespace is what makes `cs 50` find CS 50, since the haystack holds
+ * the code as `cs50` and that contains both terms. Narrowing as you type is the point.
+ */
+const matches = (c: Course, terms: string[]): boolean => {
+  const hay = haystack(c)
+  return terms.every((t) => hay.includes(t))
+}
+
 // Real Harvard block-schedule facts (ARCHITECTURE: the client holds zero game rules, but
 // this is fixed, public trivia, not a rule the engine computes -- same category as the
 // weekday names). The exact slot within a pattern is a registration-time choice (the
@@ -263,6 +305,9 @@ export function CourseRegistrationScreen({
   const [slots, setSlots] = useState<CourseSlot[]>([])
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  /** Narrows the list only. Never cleared by anything else on the screen — enrolling should not
+   * throw away the search that found the course. */
+  const [query, setQuery] = useState('')
   const [priced, setPriced] = useState<Map<string, PricedCourse>>(new Map())
   const [enrolled, setEnrolled] = useState<Enrolment[]>([])
   const [summary, setSummary] = useState<CartSummary | null>(null)
@@ -315,6 +360,16 @@ export function CourseRegistrationScreen({
 
   const selected = courses?.find((c) => c.id === selectedId) ?? null
   const isEnrolled = (courseCode: string) => enrolled.some((e) => e.courseCode === courseCode)
+
+  const terms = query.toLowerCase().split(/\s+/).filter((t) => t !== '')
+  const shown = (courses ?? []).filter((c) => matches(c, terms))
+  /**
+   * `selected` is looked up in the whole catalogue, not in `shown`, so a search that happens to
+   * hide the open course does not also blank the right-hand column — which would make typing feel
+   * like it was destroying something. The cost is a highlighted row with no visible highlight, so
+   * the count line says which course the panel is holding rather than leaving it to be discovered.
+   */
+  const selectionHidden = selected !== null && terms.length > 0 && !matches(selected, terms)
 
   const byCode = new Map((courses ?? []).map((c) => [c.courseCode, c]))
   /** Tracks the card is actually pointing at, in the order the solver ranked them. */
@@ -504,71 +559,96 @@ export function CourseRegistrationScreen({
 
         {courses && (
           <div className="course-catalogue">
-            <ul className="course-list">
-              {courses.map((c) => {
-                const section = pickSection(c, slots, identity.seed)
-                const p = priced.get(c.courseCode)
-                const classes = ['course-list-item']
-                if (c.id === selectedId) classes.push('selected')
-                if (p && !p.open) classes.push('closed')
-                if (isEnrolled(c.courseCode)) classes.push('enrolled')
-                return (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      className={classes.join(' ')}
-                      onClick={() => setSelectedId(c.id)}
-                    >
-                      <span className="course-title">{section ? `${c.title.split(':')[0]}: ${section.theme}` : c.title}</span>
-                      {section && <span className="course-instructor">Section {section.section} · {section.instructor} · {section.days.join('/')} {section.time}</span>}
-                      {/* Unpriced, this is the course's own workload; priced, it is yours.
-                          `personalWeeklyHours` already has the gap multiplier in it, so the
-                          base figure goes alongside rather than instead — the difference *is*
-                          the demand gap, stated in the only unit that isn't a euphemism. */}
-                      <span className="course-summary">
-                        {p ? (
-                          p.open ? (
-                            <>
-                              effort {p.effort} · {hours(p.personalWeeklyHours)}
-                              {p.personalWeeklyHours !== p.baseWeeklyHours
-                                ? ` (${hours(p.baseWeeklyHours)} prepared)`
-                                : ''}
-                            </>
-                          ) : (
-                            <span className="course-closed-note">not survivable at your level</span>
-                          )
-                        ) : (
-                          <>demand {c.demand} · {c.workloadHint}</>
-                        )}
-                      </span>
-                      {/* Content, not price — so it is here whether or not there is a save.
-                          An unpriced catalogue can still tell you a course is three tracks'
-                          core requirement, and that is worth knowing before you have a game. */}
-                      {c.countsToward.length > 0 && (
-                        <span className="course-counts">
-                          counts toward {trackNames(c.countsToward).join(' · ')}
-                        </span>
-                      )}
-                      <span className="course-demands">
-                        {Object.entries(c.demands).map(([tag, level]) => {
-                          const gap = p?.gaps.find((g) => g.tag === tag)
-                          const chip = ['demand-chip']
-                          if (gap && gap.gap > 0) chip.push('behind')
-                          if (gap && gap.gap <= 0) chip.push('ready')
-                          if (tag === p?.drivingTag) chip.push('driving')
-                          return (
-                            <span key={tag} className={chip.join(' ')}>
-                              {tag} {level}
-                              {gap && gap.gap !== 0 ? ` (${signed(gap.gap)})` : ''}
+            <div className="course-list-pane">
+              <label className="course-search">
+                <span className="course-search-label">Search the catalogue</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="code, title, subject, concentration"
+                  autoComplete="off"
+                />
+              </label>
+              <p className="course-count" role="status">
+                {terms.length === 0
+                  ? `${courses.length} courses`
+                  : `${shown.length} of ${courses.length} courses`}
+                {selectionHidden && selected ? ` · open: ${selected.courseCode}` : ''}
+              </p>
+              {shown.length === 0 ? (
+                <p className="course-list-empty">
+                  Nothing in {courses.length} courses matches that. Try a code (cs50), a subject
+                  you are behind in (proof), or a concentration you are feeding (Statistics).
+                </p>
+              ) : (
+                <ul className="course-list" aria-label="Course catalogue">
+                  {shown.map((c) => {
+                    const section = pickSection(c, slots, identity.seed)
+                    const p = priced.get(c.courseCode)
+                    const classes = ['course-list-item']
+                    if (c.id === selectedId) classes.push('selected')
+                    if (p && !p.open) classes.push('closed')
+                    if (isEnrolled(c.courseCode)) classes.push('enrolled')
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          className={classes.join(' ')}
+                          onClick={() => setSelectedId(c.id)}
+                        >
+                          <span className="course-title">{section ? `${c.title.split(':')[0]}: ${section.theme}` : c.title}</span>
+                          {section && <span className="course-instructor">Section {section.section} · {section.instructor} · {section.days.join('/')} {section.time}</span>}
+                          {/* Unpriced, this is the course's own workload; priced, it is yours.
+                              `personalWeeklyHours` already has the gap multiplier in it, so the
+                              base figure goes alongside rather than instead — the difference *is*
+                              the demand gap, stated in the only unit that isn't a euphemism. */}
+                          <span className="course-summary">
+                            {p ? (
+                              p.open ? (
+                                <>
+                                  effort {p.effort} · {hours(p.personalWeeklyHours)}
+                                  {p.personalWeeklyHours !== p.baseWeeklyHours
+                                    ? ` (${hours(p.baseWeeklyHours)} prepared)`
+                                    : ''}
+                                </>
+                              ) : (
+                                <span className="course-closed-note">not survivable at your level</span>
+                              )
+                            ) : (
+                              <>demand {c.demand} · {c.workloadHint}</>
+                            )}
+                          </span>
+                          {/* Content, not price — so it is here whether or not there is a save.
+                              An unpriced catalogue can still tell you a course is three tracks'
+                              core requirement, and that is worth knowing before you have a game. */}
+                          {c.countsToward.length > 0 && (
+                            <span className="course-counts">
+                              counts toward {trackNames(c.countsToward).join(' · ')}
                             </span>
-                          )
-                        })}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+                          )}
+                          <span className="course-demands">
+                            {Object.entries(c.demands).map(([tag, level]) => {
+                              const gap = p?.gaps.find((g) => g.tag === tag)
+                              const chip = ['demand-chip']
+                              if (gap && gap.gap > 0) chip.push('behind')
+                              if (gap && gap.gap <= 0) chip.push('ready')
+                              if (tag === p?.drivingTag) chip.push('driving')
+                              return (
+                                <span key={tag} className={chip.join(' ')}>
+                                  {tag} {level}
+                                  {gap && gap.gap !== 0 ? ` (${signed(gap.gap)})` : ''}
+                                </span>
+                              )
+                            })}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
 
             {selected && (
               <article className="course-detail" aria-label={selected.title}>
@@ -732,7 +812,7 @@ export function CourseRegistrationScreen({
                     <li key={a.id}>
                       <span className="assignment-title">{a.title ?? a.id}</span>
                       <span className="assignment-meta">
-                        {a.kind} · due {dueOf(a) ?? 'TBD'} · weight {Math.round(a.weight * 100)}%
+                        {a.kind} · due {dueOf(a) ?? 'TBD'} · weight {percent(a.weight)}
                       </span>
                       {a.stages.length > 0 && (
                         <ul className="assignment-stages">
@@ -744,6 +824,16 @@ export function CourseRegistrationScreen({
                     </li>
                   ))}
                 </ul>
+                {/* So nobody has to add up 38 rows to check the list is whole. Rounded to a whole
+                    percent on purpose: the payload sums to 1.0 within 0.001, so this reads 100%,
+                    and a "99.9%" here would look like the bug it is not. Summing a field the
+                    client was handed is display arithmetic about the payload, not a game rule
+                    (§4) — and it states no outcome, only the price (§4.4). */}
+                <p className="assignment-total">
+                  {selected.assignments.length} graded items ·{' '}
+                  {Math.round(selected.assignments.reduce((sum, a) => sum + a.weight, 0) * 100)}% of
+                  the grade
+                </p>
 
                 {/* An empty spine means this course is still a stub whose real syllabus
                     hasn't been transcribed (see `Syllabus.sessions`) — say so, rather than

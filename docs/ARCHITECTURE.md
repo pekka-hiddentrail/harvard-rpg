@@ -1405,6 +1405,20 @@ personal-hours line is an open design question, not a bug; nothing should be ret
 collision view below exists, since spreading 68 hours across fourteen weeks is exactly what
 that view would reveal.
 
+**At 168 syllabi the catalogue stopped being a list and became a haystack**, and the fix is
+worth a note only because of where it *isn't*. The left column is a bounded, scrolling box with
+a search field above it, and the filter runs entirely in the client over the `/api/courses`
+payload it already holds. That does not violate §4: filtering hides rows, and hiding a row
+prices nothing, ranks nothing and refuses nothing — the moment a search wanted to *order*
+results by relevance to your build, it would be a rule and would have to move to the server.
+The haystack is code, title, workload hint, demand tags, concentration names and group labels,
+because the thing a player arrives holding is rarely a title; the query is split on whitespace
+and every term must appear, which is what makes `cs 50` find CS 50 without a search index. One
+deliberate asymmetry: the detail panel looks the selected course up in the *whole* catalogue,
+not in the filtered rows, so a search that happens to hide the open course does not also blank
+the right-hand column. The cost is a highlighted row with no visible highlight, so the count
+line names the open course rather than leaving that to be discovered.
+
 The other half of the gate — the stacked collision view, *"three psets in the week of October
 19"* — is §11.5.
 
@@ -1483,6 +1497,17 @@ also raises the obvious next one — the registrar would never *sell* two mandat
 the same band, so shopping week arguably ought to refuse or at least flag it at enrol time.
 That check is not built, and deliberately: §11.4's route refuses only two things, and adding a
 third belongs with the requirement solver's work on what a card *means*.
+
+**It is now answered a third way: not at enrol time, but on the way out.** The calendar carries
+a forward action that is disabled while any collision is `hard`, with the reason stated in the
+button's own panel. Enrol-time refusal was still the wrong place — you cannot file two courses
+in one call, so the second one would always be the one refused, which makes the *order* you shop
+in decide which course you are allowed to keep. The gate belongs where the whole card is
+visible, and that is here. This is the only wall in the game and it is worth being precise about
+why it earns the exception: §4.6's effort cap is a judgement about how much you can carry and
+players are explicitly allowed to cross it, whereas two mandatory meetings in the same band is
+not a hard term, it is a term nobody can sit. A *soft* clash still blocks nothing, and the panel
+says so out loud — a greyed button beside a visible ⚠ otherwise reads as cause and effect.
 
 ### 11.6 The requirement solver: seven tracks nothing had ever read
 
@@ -1612,6 +1637,70 @@ answer, and a view model must not collapse them just because both render as a mi
 the only record of a course ever taken, so the solver cannot yet tell *taken* from *passed*, and
 §9.3's *"failure has to be able to close a track"* is therefore still a design sentence. That is
 the next thing this system needs, and it is a state-shape change rather than a solver change.
+
+### 11.7 The term summary: the screen that ends character creation
+
+Five screens and four routes each answer their own question well, and none of them can answer
+*"so what did I just build?"* — because the answer is one field from each of them. So
+`TermSummaryScreen.tsx` (`?screen=summary`, reached through §11.5's gate) fetches all four and
+lays them side by side: who you are and what you are good at from `/api/game/:id`, the card and
+its total from `/shopping`, when all of it lands from `/term`, and what it has already foreclosed
+from `/plan`. It computes nothing — every number on it was totalled by the engine on the way out,
+which is the only reason a summary can be trusted to agree with the screens it summarises. The
+one thing it does is count list lengths (deadlines, squeezed days, tracks), and a length is
+arithmetic about the payload rather than about the game.
+
+Two decisions worth recording. **Each of the four fetches is allowed to fail alone.** A summary
+is the wrong place to be all-or-nothing: with the planner unreachable, the honest screen is one
+that still tells you your Tuesday, not an error page about a route you were not asking about.
+Only a missing character sheet is fatal, because without it there is no save. **And it is the
+most tempting possible place to break §4.4** — the last screen before the term starts, where a
+predicted grade would feel like a service. There isn't one, and a regression test asserts the
+whole rendered screen contains no grade, no GPA and no "you would get".
+
+It also surfaced a content inconsistency by doing nothing but putting two authored dates on one
+screen: `rules.yaml`'s `firstDay` was `2027-08-30` (Tier 1's day zero, authored against the
+fall-2027 basing GAME_DESIGN §9.5 recommended) while `content/calendar/fall2026.yaml` runs
+1 Sep – 4 Dec **2026**. Nothing had ever displayed both, so nothing had ever noticed the game was
+set in two different years. **Resolved 2026-09-03 in the calendar's favour:** the starting year is
+2026, `firstDay` is now `2026-08-31` (the Monday of week 1), and §9.5 carries a note saying the
+recommendation was not taken. The calendar won because 168 course syllabi are fit against it and
+one scalar was fit against the doc.
+
+**Where it stops.** There is no forward from this screen, and it says so in prose rather than
+offering a button that lies. The day loop exists in the engine and has no browser screen (§11.3),
+so the summary is honestly the end of the road — which also means the browser client currently
+plays character creation and shopping week and then hands you a term nobody can live.
+
+### 11.8 The term had no finals week, and 167 of 168 courses had deadlines in it
+
+Reported as one bug — Expos 20's third essay is due 9 Dec and the calendar ends 4 Dec — and it
+was a much larger one. `term.lastDay` is the last day of **classes**; reading period and finals
+follow it. `resolveCourseWeek` provides a deliberate `{ week, day }` escape hatch for exactly
+that, resolved by plain weekday arithmetic precisely so it can reach past `lastDay`. But
+`termPlan` drew weeks `1..termWeekOf(term.lastDay)`, so every deadline out there was computed
+and then had no week to be drawn in. **167 of 168 courses have one** — nearly every final exam
+in the catalogue was invisible. It read as a single wrong date in one file because Expos 20's
+was the only one a player would meet in week 15 rather than week 16.
+
+Two things made it survive this long. The engine already had a comment about reading-period days
+contributing their full band count ("reading period is free time, not absent time"), so the code
+believed it handled a tail it never drew. And the whole-catalogue content test asserted only
+`doesNotThrow` on `resolveAssignmentDates` — a date is either resolvable or it throws, and every
+one of these resolved fine. **The fix draws through the last week holding either a class day or a
+deadline**, so the assignments themselves declare where the term ends and there is no second
+content field to drift out of sync with them; an empty card still stops at 14. The test now
+asserts every resolved date lands inside `firstDay .. lastDay + 21 days`, which admits a real
+finals period while still catching a typo'd `week: 60` — the failure `doesNotThrow` cannot see.
+
+A related display bug in the same report, worth recording because the data was never at fault:
+the syllabus panel rendered each weight as `Math.round(weight * 100)%` independently, so twelve
+3.33% problem sets printed as "3%" and summed to 36. **160 of 168 courses displayed a grade that
+did not total 100%**, Math 1b's 38 items reaching 115%. Rows now carry one decimal where they
+need one and the list carries a total. Expos 20's real 90% — its ~10% engagement component was
+described in prose, left unmodeled, and *whitelisted in the weight test* — is now an `engagement`
+aggregate like CS 20's `reading_quizzes`, and the whitelist is gone. A course's weights are its
+grade (§4.1), so an unmodeled component is not a documentation gap; it is a ceiling.
 
 ## 12. Decisions I made for you
 

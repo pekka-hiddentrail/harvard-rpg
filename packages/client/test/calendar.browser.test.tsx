@@ -235,3 +235,85 @@ describe('CalendarScreen', () => {
     expect(onBack).toHaveBeenCalledOnce()
   })
 })
+
+/**
+ * The one wall in the game. Everything else on the way here is a line you are allowed to cross —
+ * the effort cap most of all (§4.6) — but two mandatory meetings in the same band is not a hard
+ * term, it is a term nobody can sit. The tests below are mostly about the *other* side of that
+ * line: a soft clash is a decision, and a decision must not be mistaken for a blocker.
+ */
+describe('the calendar’s gate forward', () => {
+  const gate = () => screen.getByRole('button', { name: /See where this leaves you/ })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const HARD = {
+    ...PLAN,
+    collisions: [
+      {
+        a: 'cs50:section:011',
+        b: 'math21b:lecture',
+        aTitle: 'CS50 section 011',
+        bTitle: 'MATH21B lecture',
+        severity: 'hard',
+        dates: [TUE],
+        derived: false,
+      },
+    ],
+  }
+
+  it('opens once nothing you have to attend overlaps', async () => {
+    const onContinue = vi.fn()
+    vi.stubGlobal('fetch', mockFetch())
+    render(<CalendarScreen onBack={() => {}} gameId="g1" onContinue={onContinue} />)
+
+    await screen.findByRole('heading', { name: /Week 7/ })
+    expect(screen.getByText(/This term can be sat/)).toBeVisible()
+    expect(gate()).toBeEnabled()
+    await userEvent.click(gate())
+    expect(onContinue).toHaveBeenCalledOnce()
+  })
+
+  it('is not held up by a skippable overlap, and says as much', async () => {
+    vi.stubGlobal('fetch', mockFetch())
+    render(<CalendarScreen onBack={() => {}} gameId="g1" onContinue={() => {}} />)
+
+    await screen.findByRole('heading', { name: /Week 7/ })
+    // The fixture's one collision is soft. It is on the screen, and it is explicitly not the
+    // thing standing in the way — otherwise a greyed button and a visible ⚠ read as cause.
+    expect(screen.getByText(/skippable side/)).toBeVisible()
+    expect(screen.getByText(/decision, not an error/)).toBeVisible()
+    expect(gate()).toBeEnabled()
+  })
+
+  it('shuts on a clash of two things you cannot skip, and names it', async () => {
+    vi.stubGlobal('fetch', mockFetch({ plan: HARD }))
+    render(<CalendarScreen onBack={() => {}} gameId="g1" onContinue={() => {}} />)
+
+    await screen.findByRole('heading', { name: /Week 7/ })
+    expect(gate()).toBeDisabled()
+    expect(screen.getByText(/One pair of courses still meet in the same band/)).toBeVisible()
+    expect(screen.getByText(/Drop one, or take a different section/)).toBeVisible()
+    expect(screen.queryByText(/This term can be sat/)).toBeNull()
+  })
+
+  it('shuts on an empty card too — there is nothing there to review', async () => {
+    vi.stubGlobal('fetch', mockFetch({ plan: { ...PLAN, courses: [], collisions: [], peakWeeks: [] } }))
+    render(<CalendarScreen onBack={() => {}} gameId="g1" onContinue={() => {}} />)
+
+    await screen.findByText(/entirely empty/)
+    expect(gate()).toBeDisabled()
+    expect(screen.getByText(/Nothing is on the card/)).toBeVisible()
+  })
+
+  it('shows no gate at all when nothing forward is wired up', async () => {
+    vi.stubGlobal('fetch', mockFetch())
+    render(<CalendarScreen onBack={() => {}} gameId="g1" />)
+
+    await screen.findByRole('heading', { name: /Week 7/ })
+    expect(screen.queryByRole('button', { name: /See where this leaves you/ })).toBeNull()
+    expect(screen.queryByText(/This term can be sat/)).toBeNull()
+  })
+})

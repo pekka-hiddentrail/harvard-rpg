@@ -2757,6 +2757,14 @@ never mentions the year unless it wants to, and a near-future setting means the 
 bible never has to track real events. Freshman year therefore runs **Aug 2027 –
 May 2028**.
 
+> **Settled otherwise, 2026-09-03: the starting year is 2026.** The recommendation above
+> was not taken. Every course syllabus in `content/courses/` was authored against real
+> Harvard fall-2026 schedules, and `content/calendar/fall2026.yaml` is the one shared term
+> calendar they are all fit against — so the content had already voted, and `rules.yaml`'s
+> `firstDay` was the last thing still reading 2027. Freshman year runs **Aug 2026 – May 2027**;
+> spring-semester course files dated Spring 2027 are correct and consistent with it. The
+> dated YAML examples further up this document are illustrative and were not re-based.
+
 **Exchange student: build the dimension, ship the degree.** An exchange programme is a
 genuinely good mode and a bad first target, because it *removes* the systems this
 revision just added — no track, no requirement graph, no declaration, no thesis, no

@@ -108,7 +108,20 @@ const weekDates = (plan: TermPlan, week: WeekLoad): string[] => {
 
 const hours = (n: number): string => `${n.toFixed(1)} h`
 
-export function CalendarScreen({ onBack, gameId }: { onBack: () => void; gameId: string | null }) {
+type CalendarScreenProps = {
+  onBack: () => void
+  gameId: string | null
+  /**
+   * Forward, once the term is actually attendable. This is the only gate in the game that is a
+   * wall rather than a line, and it earns that: the effort cap is a judgement about how much you
+   * can carry (§4.6 — "a line, not a wall"), whereas two mandatory meetings in the same band is
+   * not a hard term, it is a term that cannot be attended. A *soft* clash stays a decision and
+   * blocks nothing, which is the distinction `severity` exists to make.
+   */
+  onContinue?: (() => void) | undefined
+}
+
+export function CalendarScreen({ onBack, gameId, onContinue }: CalendarScreenProps) {
   const [bands, setBands] = useState<Band[]>([])
   const [plan, setPlan] = useState<TermPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -167,6 +180,19 @@ export function CalendarScreen({ onBack, gameId }: { onBack: () => void; gameId:
   const dates = plan && week ? weekDates(plan, week) : []
   const dayOf = new Map((plan?.days ?? []).map((d) => [d.date, d]))
   const maxPressure = Math.max(0.01, ...(plan?.weeks ?? []).map((w) => w.pressure))
+
+  const hardClashes = (plan?.collisions ?? []).filter((c) => c.severity === 'hard')
+  const softClashes = (plan?.collisions ?? []).filter((c) => c.severity === 'soft')
+  /** `null` means go. Anything else is the sentence the disabled button is disabled *for* —
+   * a greyed control with no stated reason is the thing this screen exists to avoid. */
+  const holdup =
+    plan === null
+      ? 'The term has not drawn yet.'
+      : plan.courses.length === 0
+        ? 'Nothing is on the card. Go back to shopping week and enrol in something first.'
+        : hardClashes.length > 0
+          ? `${hardClashes.length === 1 ? 'One pair of courses' : `${hardClashes.length} pairs of courses`} still meet in the same band with neither side skippable. Drop one, or take a different section.`
+          : null
 
   return (
     <main className="calendar-shell">
@@ -339,6 +365,36 @@ export function CalendarScreen({ onBack, gameId }: { onBack: () => void; gameId:
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {onContinue && (
+                <div className="calendar-gate">
+                  <p className="kicker">Next</p>
+                  {holdup === null ? (
+                    <p className="gate-clear">
+                      Nothing you have to attend overlaps. This term can be sat.
+                    </p>
+                  ) : (
+                    <p className="gate-blocked" role="status">{holdup}</p>
+                  )}
+                  {/* Said out loud rather than left implicit: a soft clash is on the screen, and
+                      the player should be able to tell that it is not what is stopping them. */}
+                  {holdup === null && softClashes.length > 0 && (
+                    <p className="gate-note">
+                      The {softClashes.length === 1 ? 'one overlap' : `${softClashes.length} overlaps`} above
+                      {softClashes.length === 1 ? ' has' : ' have'} a skippable side. Skipping is a
+                      decision, not an error, so it holds nothing up here.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="continue-button"
+                    disabled={holdup !== null}
+                    onClick={onContinue}
+                  >
+                    See where this leaves you →
+                  </button>
+                </div>
               )}
             </aside>
           </div>
